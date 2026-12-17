@@ -1,6 +1,11 @@
+// Chataigne doesn't notify the script when an HTTP request fails or times out,
+// so we detect it ourselves : if a status request gets no answer in time, the device is offline.
+var requestPending = false;
+var timeSinceRequest = 0; // seconds
+var timeoutMargin = 1; // seconds, added to the module's "Timeout" parameter
+
 function init() {
-  updateNetioIP();
-  requestStatus();
+  updateNetioIP(); // also sends a first status request
   script.setUpdateRate(1);
 }
 
@@ -39,12 +44,21 @@ function changeState(output, state) {
 }
 
 function requestStatus() {
+  // don't restart the countdown if we are already waiting for an answer
+  if (!requestPending) {
+    requestPending = true;
+    timeSinceRequest = 0;
+  }
   local.sendGET("", "json");
 }
 
 // Callback function for data received
 
-function dataEvent(data, requestURL) {;
+function dataEvent(data, requestURL) {
+  requestPending = false;
+  // only a Netio answer counts (not, for example, an error page from another device)
+  local.values.connected.set(typeof data.Agent !== "undefined" || typeof data.Outputs !== "undefined");
+
   // script.log(typeof(obj['params']['switch:0']['apower']));
   if (typeof data.Agent !== "undefined") {
     local.values.model.set(data.Agent.Model);
@@ -83,11 +97,23 @@ function dataEvent(data, requestURL) {;
 function updateNetioIP() {
   var path = "http://" + local.parameters.ipAddress.get() + "/netio.json";
   local.parameters.baseAddress.set(path);
+  // new address : unknown state until the device answers
+  local.values.connected.set(false);
+  requestPending = false;
   requestStatus();
 }
 
 function update(deltaTime)
 {
-  script.log("Delta time : " + deltaTime);
+  if (requestPending) {
+    timeSinceRequest += deltaTime;
+    // "Timeout" parameter is in milliseconds
+    if (timeSinceRequest < local.parameters.timeout.get() / 1000 + timeoutMargin) {
+      return; // still waiting, don't pile up requests
+    }
+    // no answer in time : device is offline
+    local.values.connected.set(false);
+    requestPending = false;
+  }
   requestStatus();
 }

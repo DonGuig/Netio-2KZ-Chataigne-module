@@ -33,6 +33,12 @@
   "scripts": ["moduleScript.js"],
 
   "values": {
+    "Connected":{
+      "type": "Boolean",
+      "default": false,
+      "readOnly":"true",
+      "description": "Checked when the device answers requests, unchecked when it stops responding (timeout)"
+    },
     "Model":{
       "type": "String",
       "readOnly":"true"
